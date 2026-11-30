@@ -78,206 +78,116 @@ public class DetailsModel : PageModel
 
     public async Task<IActionResult> OnPostScrapAsync(int id)
     {
-        // ================================
         // 1. پیدا کردن تجهیز
-        // ================================
         var asset = await _context.Assets
-            .Include(a => a.Warehouse)
-            .ThenInclude(w => w.Keeper)
-            .Include(a => a.Product).Include(a => a.Category).Include(a=>a.Components)
+            .Include(a => a.Components)
             .FirstOrDefaultAsync(a => a.Id == id);
 
         if (asset == null)
             return NotFound();
 
-        // ================================
         // 2. بررسی وضعیت تجهیز
-        // ================================
-
-        if (asset.Status == AssetStatus.Faulty|| asset.Status == AssetStatus.Scrapped || asset.Status == AssetStatus.Waste)
+        if (asset.Status == AssetStatus.Faulty ||
+            asset.Status == AssetStatus.Scrapped ||
+            asset.Status == AssetStatus.Waste)
         {
             TempData["AssetScrapError"] =
                 "فقط تجهیزات فعال قابلیت اسقاط شدن را دارند.";
 
             return RedirectToPage(new { id });
         }
-        if (asset.Components.Count>0)
+
+        // 3. بررسی وجود تجهیزات داخلی
+        if (asset.Components.Any(x => x.RemovedAt == null))
         {
             TempData["AssetScrapError"] =
-                "به علت وجود تجهیزات داخلی امکان اسقاط وجود ندارد ابتدا تجهیزات داخلی را خارج کنید سپس اقدام به اسقاط نمایید.";
+                "به علت وجود تجهیزات داخلی امکان اسقاط وجود ندارد. ابتدا تجهیزات داخلی را خارج کنید.";
 
             return RedirectToPage(new { id });
         }
 
-        // ============================================================
-        // 3. شروع Transaction
-        //    اگر هر مرحله خطا داشت، همه چیز Rollback می‌شود
-        // ============================================================
+        await using var transaction =
+            await _context.Database.BeginTransactionAsync();
 
-        using var transaction = await _context.Database.BeginTransactionAsync();
         try
         {
-            // ================================
-            // 4. پیدا کردن انبار اسقاط
-            // ================================
+            // 4. پیدا کردن انبار تجهیزات
+            var assetWarehouse = await _context.Warehouses
+                .FirstOrDefaultAsync(w => w.Type == WarehouseType.Asset);
 
+            if (assetWarehouse == null)
+            {
+                throw new Exception("انبار تجهیزات در سیستم تعریف نشده است.");
+            }
+
+            // 5. پیدا کردن انبار اسقاط
             var scrapWarehouse = await _context.Warehouses
                 .FirstOrDefaultAsync(w => w.Type == WarehouseType.Scrap);
 
             if (scrapWarehouse == null)
             {
-                TempData["AssetScrapError"] =
-                    "انبار اسقاط در سیستم تعریف نشده است.";
-                await transaction.RollbackAsync();
-                return RedirectToPage(new { id });
+                throw new Exception("انبار اسقاط در سیستم تعریف نشده است.");
             }
 
-            // ================================
-            // 5. پیدا کردن انبار فعلی
-            // ================================
-
-            var sourceWarehouse = await _context.Warehouses
-                .Include(w => w.Keeper)
-                .FirstOrDefaultAsync(w => w.Id == asset.WarehouseId);
-            if (sourceWarehouse == null)
+            // 6. بررسی اینکه انبار مبدأ و مقصد یکی نباشند
+            if (assetWarehouse.Id == scrapWarehouse.Id)
             {
-                TempData["AssetScrapError"] =
-                    "انبار فعلی تجهیز پیدا نشد.";
-                await transaction.RollbackAsync();
-                return RedirectToPage(new { id });
+                throw new Exception("انبار تجهیزات و انبار اسقاط نمی‌توانند یکسان باشند.");
             }
 
-
-            // ================================
-            // 6.  پیدا کردن انباردار انبار فعلی
-            // ================================
-            var keeper = sourceWarehouse.Keeper;
-
-            if (keeper == null ||
-                string.IsNullOrWhiteSpace(keeper.PersonnelNumber))
-            {
-                throw new Exception(
-                    "انباردار انبار فعلی مشخص نشده است.");
-            }
-
-
-            // ================================
-            // 7. پیدا کردن کارمند متناظر با انباردار
-            // ================================
-            var keeperEmployee = await _context.VwEmployees
-           .FirstOrDefaultAsync(e =>
-               e.EmployeeCode == keeper.PersonnelNumber);
-
-            if (keeperEmployee == null)
-            {
-                throw new Exception(
-                    "کارمند متناظر با انباردار پیدا نشد.");
-            }
-
-            // ================================
-            // 8. اگر تجهیز دست شخص/واحدی است باید جابجایی ثبت شود
-            // ================================
-            if (asset.EmployeeId.HasValue ||asset.DepartmentId.HasValue)
-            {
-                var assignment = new AssetAssignment
-                {
-                    AssetId = asset.Id,
-
-                    // از کجا
-                    FromEmployeeId = asset.EmployeeId,
-                    FromEmployeeName = asset.EmployeeName,
-
-                    FromDepartmentId = asset.DepartmentId,
-                    FromDepartmentName = asset.DepartmentName,
-
-                    FromLocation = asset.Location,
-
-                    // به کجا
-                    ToEmployeeId = keeperEmployee.Id,
-                    ToEmployeeName = keeperEmployee.FullName,
-
-                    ToDepartmentId = keeperEmployee.DepartmentId,
-                    ToDepartmentName = keeperEmployee.DepartmentName,
-
-                    ToLocation = sourceWarehouse.WarehouseName,
-
-                    AssignedAt = DateTime.Now,
-                    AssignedBy = User.Identity?.Name,
-
-                    Reason = "تحویل جهت اسقاط"
-                };
-
-                _context.AssetAssignments.Add(assignment);
-            }
-
-
-
-            // ================================
-            // بررسی موجودی کالا در انبار فعلی.9
-            // ================================
-
+            // 7. بررسی موجودی تجهیز در انبار تجهیزات
             var stock = await _context.WarehouseStocks
                 .FirstOrDefaultAsync(x =>
-                x.WarehouseId == sourceWarehouse.Id &&
-                x.ProductId == asset.ProductId);
+                    x.WarehouseId == assetWarehouse.Id &&
+                    x.ProductId == asset.ProductId);
+
             if (stock == null || stock.Quantity < 1)
             {
-                TempData["AssetScrapError"] =
-                    "موجودی کالای مربوط به این تجهیز در انبار کافی نیست.";
-
-                await transaction.RollbackAsync();
-                return RedirectToPage(new { id });
+                throw new Exception(
+                    "موجودی کالای مربوط به این تجهیز در انبار تجهیزات کافی نیست.");
             }
 
-            // ================================
-            // 10.ایجاد انتقال
-            // ================================
-            
+            // 8. ایجاد سند انتقال مستقیم به انبار اسقاط
             var transfer = new WarehouseTransfer
             {
-                SourceWarehouseId = sourceWarehouse.Id,
+                SourceWarehouseId = assetWarehouse.Id,
                 DestinationWarehouseId = scrapWarehouse.Id,
                 TransferDate = DateTime.Now,
-                TransferNumber =(await _context.WarehouseTransfers
+
+                TransferNumber = (await _context.WarehouseTransfers
                     .Select(x => (int?)x.TransferNumber)
                     .MaxAsync() ?? 0) + 1,
+
                 Status = DocumentStatus.Posted,
-                Description =
-                $"انتقال جهت اسقاط تجهیز «{asset.Name}»",
-                CreatedBy =User.Identity?.Name ?? "سیستم",
+                Description = $"انتقال مستقیم جهت اسقاط تجهیز «{asset.Name}»",
+                CreatedBy = User.Identity?.Name ?? "سیستم",
                 CreatedAt = DateTime.Now,
-                TransferSource= TransferSource.Scrap,
+                TransferSource = TransferSource.Scrap
             };
+
             _context.WarehouseTransfers.Add(transfer);
 
-            // ================================
-            //  11.ایجاد قلم انتقال
-            // ================================
+            // 9. ایجاد قلم انتقال
             var transferItem = new WarehouseTransferItem
             {
                 WarehouseTransfer = transfer,
                 RowNumber = 1,
                 ProductId = (int)asset.ProductId,
                 Quantity = 1,
-                Description =$"اسقاط تجهیز «{asset.Name}»"
+                Description = $"اسقاط تجهیز «{asset.Name}»"
             };
+
             _context.WarehouseTransferItems.Add(transferItem);
 
-            // ================================
-            // 12.کاهش موجودی انبار فعلی
-            // ================================
-
+            // 10. کاهش موجودی انبار تجهیزات
             stock.Quantity -= 1;
             stock.UpdatedAt = DateTime.Now;
 
-            // ================================
-            // 13.افزایش موجودی انبار اسقاط
-            // ================================
-
+            // 11. افزایش موجودی انبار اسقاط
             var scrapStock = await _context.WarehouseStocks
-            .FirstOrDefaultAsync(x =>
-                x.WarehouseId == scrapWarehouse.Id &&
-                x.ProductId == asset.ProductId);
+                .FirstOrDefaultAsync(x =>
+                    x.WarehouseId == scrapWarehouse.Id &&
+                    x.ProductId == asset.ProductId);
 
             if (scrapStock == null)
             {
@@ -297,34 +207,25 @@ public class DetailsModel : PageModel
                 scrapStock.UpdatedAt = DateTime.Now;
             }
 
-
-            // ================================
-            // 14.ذخیره انتقال
-            // ================================      
-
+            // 12. ذخیره سند انتقال و قلم آن
             await _context.SaveChangesAsync();
 
-            // ================================
-            // 15.ثبت تراکنش خروج از انبار فعلی
-            // ================================          
-            var transferOutTransaction = new InventoryTransaction
+            // 13. ثبت تراکنش خروج از انبار تجهیزات
+            _context.InventoryTransactions.Add(new InventoryTransaction
             {
-                WarehouseId = sourceWarehouse.Id,
+                WarehouseId = assetWarehouse.Id,
                 ProductId = (int)asset.ProductId,
                 Quantity = -1,
                 Type = InventoryTransactionType.TransferOut,
                 TransactionDate = DateTime.Now,
                 TransferItemId = transferItem.Id,
-                Description =$"انتقال جهت اسقاط تجهیز «{asset.Name}»",
+                Description = $"انتقال جهت اسقاط تجهیز «{asset.Name}»",
                 CreatedAt = DateTime.Now,
-                CreatedBy =User.Identity?.Name ?? "سیستم"
-            };
-            _context.InventoryTransactions.Add(transferOutTransaction);
+                CreatedBy = User.Identity?.Name ?? "سیستم"
+            });
 
-            // ================================
-            //  16.ثبت تراکنش ورود به انبار اسقاط
-            // ================================
-            var transferInTransaction = new InventoryTransaction
+            // 14. ثبت تراکنش ورود به انبار اسقاط
+            _context.InventoryTransactions.Add(new InventoryTransaction
             {
                 WarehouseId = scrapWarehouse.Id,
                 ProductId = (int)asset.ProductId,
@@ -332,58 +233,45 @@ public class DetailsModel : PageModel
                 Type = InventoryTransactionType.TransferIn,
                 TransactionDate = DateTime.Now,
                 TransferItemId = transferItem.Id,
-                Description =$"ورود به انبار اسقاط تجهیز «{asset.Name}»",
+                Description = $"ورود به انبار اسقاط تجهیز «{asset.Name}»",
                 CreatedAt = DateTime.Now,
-                CreatedBy =User.Identity?.Name ?? "سیستم"
-            };
-            _context.InventoryTransactions.Add(transferInTransaction);
-            await _context.SaveChangesAsync();
+                CreatedBy = User.Identity?.Name ?? "سیستم"
+            });
 
-            // ================================
-            //  17.تغییر وضعیت
-            // ================================          
+            // 15. تغییر وضعیت تجهیز
             asset.Status = AssetStatus.Scrapped;
             asset.StatusNote = "تجهیز اسقاط شده است.";
 
-            // ================================
-            //  18.تغییر انبار تجهی
-            // ================================         
+            // 16. تغییر انبار تجهیز به انبار اسقاط
             asset.WarehouseId = scrapWarehouse.Id;
 
-            // ================================
-            // 19.تجهیز دیگر تحویل شخص نیست
-            // ================================
-
+            // 17. پاک کردن اطلاعات مسئول و محل قبلی
             asset.EmployeeId = null;
             asset.EmployeeName = null;
             asset.DepartmentId = null;
             asset.DepartmentName = null;
+
             asset.Location = scrapWarehouse.WarehouseName;
             asset.UpdatedAt = DateTime.Now;
 
-            // ================================
-            // 20. ذخیره نهایی
-            // ================================
+            // 18. ذخیره نهایی
             await _context.SaveChangesAsync();
 
-            // ================================
-            // 21. نهایی کردن Transaction
-            // ================================
+            // 19. تأیید تراکنش
             await transaction.CommitAsync();
 
-            // ================================
-            // 22. پیام موفقیت
-            // ================================
             TempData["AssetScrapSuccess"] =
-                "تجهیز با موفقیت اسقاط شد.";
+                "تجهیز با موفقیت اسقاط و به انبار اسقاط منتقل شد.";
+
             return RedirectToPage(new { id });
         }
-
         catch (Exception ex)
         {
             await transaction.RollbackAsync();
+
             TempData["AssetScrapError"] =
                 $"در هنگام اسقاط تجهیز خطایی رخ داد: {ex.Message}";
+
             return RedirectToPage(new { id });
         }
     }

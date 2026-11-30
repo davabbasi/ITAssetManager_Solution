@@ -825,8 +825,6 @@ namespace ITAssetManager.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<int?>("WarehouseOwnerID")
-                        .IsRequired()
-                        .HasMaxLength(200)
                         .HasColumnType("int");
 
                     b.HasKey("Id");
@@ -1042,7 +1040,8 @@ namespace ITAssetManager.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.HasIndex("WarehouseId");
+                    b.HasIndex("WarehouseId", "ProductId")
+                        .IsUnique();
 
                     b.ToTable("WarehouseStocks");
                 });

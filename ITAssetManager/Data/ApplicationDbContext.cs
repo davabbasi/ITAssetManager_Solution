@@ -140,6 +140,9 @@ public class ApplicationDbContext : IdentityDbContext
             .HasForeignKey(x => x.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Entity<WarehouseStock>()
+            .HasIndex(x => new { x.WarehouseId, x.ProductId })
+            .IsUnique();
 
         // WarehouseTransfer
         builder.Entity<WarehouseTransfer>()

@@ -26,7 +26,13 @@ namespace ITAssetManager.Models
         OpeningBalance = 7,
 
         [Display(Name = "ورود محصول اسمبل‌شده")]
-        AssemblyIn = 8
+        AssemblyIn = 8,
+
+        [Display(Name = "تحویل تجهیز به کارمند")]
+        IssueToEmployee = 9,
+
+        [Display(Name = "برگشت تجهیز از کارمند")]
+        ReturnFromEmployee = 10
     }
     public class InventoryTransaction
     {
