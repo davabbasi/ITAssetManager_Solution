@@ -32,7 +32,10 @@ namespace ITAssetManager.Models
         IssueToEmployee = 9,
 
         [Display(Name = "برگشت تجهیز از کارمند")]
-        ReturnFromEmployee = 10
+        ReturnFromEmployee = 10,
+        [Display(Name = "ورود تجهیز اسقاط‌شده از کارمند")]
+        ScrapIn = 11
+
     }
     public class InventoryTransaction
     {

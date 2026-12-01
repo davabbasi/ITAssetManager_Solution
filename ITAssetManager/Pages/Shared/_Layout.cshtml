@@ -391,12 +391,15 @@
                             <a href="/InternalComponents" class="nav-link-item @(Context.Request.Path.StartsWithSegments("/InternalComponents") ? "active" : "")">
                                 <i class="bi bi-pc-display"></i> اسمبل سیستم
                             </a>
-                            <a href="/Assignments" class="nav-link-item @(Context.Request.Path.StartsWithSegments("/Assignments") ? "active" : "")">
+
+                           @*  <a href="/Assignments" class="nav-link-item @(Context.Request.Path.StartsWithSegments("/Assignments") ? "active" : "")">
                                 <i class="bi bi-arrow-left-right"></i> جابجایی تجهیزات
                             </a>
-                            <a href="/Assignments" class="nav-link-item @(Context.Request.Path.StartsWithSegments("/Assignments") ? "active" : "")">
-                                <i class=" bi bi-arrow-clockwise"></i> برگشت تجهیزات
-                            </a>
+
+                            <a href="/AssetReturns" class="nav-link-item @(Context.Request.Path.StartsWithSegments("/AssetReturns") ? "active" : "")">
+                                <i class="bi bi-box-arrow-in-down"></i> برگشت تجهیزات
+                            </a> *@
+
                             <a href="/Maintenance" class="nav-link-item @(Context.Request.Path.StartsWithSegments("/Maintenance") ? "active" : "")">
                                 <i class="bi bi-tools"></i> لیست تعمیرات
                             </a>

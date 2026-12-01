@@ -38,6 +38,28 @@
     </div>
 </div>
 
+<!-- Filters -->
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <input type="text" name="search" value="@Model.Search"
+                       class="form-control form-control-sm search-box"
+                       placeholder="جستجو در نام، سریال، بارکد، برچسب اموال..." />
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-primary btn-sm flex-fill">
+                    <i class="bi bi-search"></i> جستجو
+                </button>
+                <a href="/Maintenance" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-x"></i>
+                </a>
+           
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="card">
     <div class="card-header"><i class="bi bi-tools me-2"></i>لیست تعمیرات</div>
     <div class="card-body p-0">
@@ -47,6 +69,7 @@
                     <tr>
                         <th>تاریخ</th>
                         <th>تجهیز</th>
+                        <th>برچسب اموال</th>
                         <th>نوع</th>
                         <th>توضیح</th>
                         <th>تکنسین</th>
@@ -66,6 +89,9 @@
                                 <a href="/Assets/Details/@m.AssetId" class="text-decoration-none fw-medium">
                                     @m.Asset?.Name
                                 </a>
+                            </td>
+                            <td>
+                                @m.Asset.PropertyTag
                             </td>
                             <td>
                                 <small>
