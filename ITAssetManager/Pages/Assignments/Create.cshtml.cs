@@ -140,16 +140,16 @@ public class CreateModel : PageModel
                 throw new Exception("واحد سازمانی کارمند در سیستم پیدا نشد.");
             }
 
-            // کنترل تطابق واحد انتخاب‌شده با واحد واقعی کارمند
-            if (Assignment.ToDepartmentId.HasValue &&
-                Assignment.ToDepartmentId.Value != employee.DepartmentId)
-            {
-                throw new Exception(
-                    "واحد سازمانی انتخاب‌شده با واحد سازمانی کارمند مطابقت ندارد.");
-            }
+            //// کنترل تطابق واحد انتخاب‌شده با واحد واقعی کارمند
+            //if (Assignment.ToDepartmentId.HasValue &&
+            //    Assignment.ToDepartmentId.Value != employee.DepartmentId)
+            //{
+            //    throw new Exception(
+            //        "واحد سازمانی انتخاب‌شده با واحد سازمانی کارمند مطابقت ندارد.");
+            //}
 
-            // ثبت واحد واقعی کارمند
-            Assignment.ToDepartmentId = employee.DepartmentId;
+            //// ثبت واحد واقعی کارمند
+            //Assignment.ToDepartmentId = employee.DepartmentId;
 
             // 7. تکمیل اطلاعات سابقه تحویل
             Assignment.FromEmployeeId = asset.EmployeeId;
